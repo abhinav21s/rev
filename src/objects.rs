@@ -49,10 +49,8 @@ fn parts(repo: &Repository, id: &str, create: bool) -> Result<(PathBuf, PathBuf)
             _ => {}
         }
     }
-    if !fs::symlink_metadata(&dir)
-        .map_err(|e| Error::io(&dir, e))?
-        .is_dir()
-    {
+    let meta = fs::symlink_metadata(&dir).map_err(|e| Error::io(&dir, e))?;
+    if !meta.is_dir() || !crate::utils::plain(&meta) {
         return Err(Error::InvalidMetadata(dir));
     }
     let file = dir.join(&id[2..]);
@@ -150,10 +148,8 @@ fn parse_header(header: &[u8]) -> Result<(Kind, u64)> {
 /// The destination is provisional until the complete stream passes verification.
 pub fn read(repo: &Repository, id: &str, mut output: impl Write) -> Result<(Kind, u64)> {
     let (_, path) = parts(repo, id, false)?;
-    if !fs::symlink_metadata(&path)
-        .map_err(|e| Error::io(&path, e))?
-        .is_file()
-    {
+    let meta = fs::symlink_metadata(&path).map_err(|e| Error::io(&path, e))?;
+    if !meta.is_file() || !crate::utils::plain(&meta) {
         return Err(Error::InvalidMetadata(path));
     }
     let mut input = BufReader::new(File::open(&path).map_err(|e| Error::io(&path, e))?);

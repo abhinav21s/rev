@@ -48,7 +48,9 @@ impl Repository {
             match fs::symlink_metadata(&metadata) {
                 Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
                 Err(e) => return Err(Error::io(&metadata, e)),
-                Ok(info) if !info.is_dir() => return Err(Error::InvalidMetadata(metadata)),
+                Ok(info) if !info.is_dir() || !crate::utils::plain(&info) => {
+                    return Err(Error::InvalidMetadata(metadata));
+                }
                 Ok(_) => {}
             }
             for (name, directory) in [
@@ -66,11 +68,7 @@ impl Repository {
                         Error::io(&path, e)
                     }
                 })?;
-                if !(if directory {
-                    info.is_dir()
-                } else {
-                    info.is_file()
-                }) {
+                if !crate::utils::plain(&info) || directory != info.is_dir() {
                     return Err(Error::InvalidMetadata(path));
                 }
             }

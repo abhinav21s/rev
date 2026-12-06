@@ -19,6 +19,9 @@ pub fn validate(index: &Index) -> Result<()> {
     let mut names = BTreeMap::new();
     for (key, entry) in index {
         validate_key(key)?;
+        if key.len() > 4096 {
+            return Err(invalid("snapshot path exceeds 4096 bytes"));
+        }
         if !objects::valid_id(&entry.hash) {
             return Err(invalid("invalid index object ID"));
         }
@@ -28,6 +31,9 @@ pub fn validate(index: &Index) -> Result<()> {
         {
             let prefix = &key[..i];
             let previous = names.insert(prefix.to_lowercase(), prefix);
+            if names.len() > 1_000_000 {
+                return Err(invalid("snapshot exceeds one million entries"));
+            }
             if previous.is_some_and(|v| v != prefix)
                 || (i < key.len() && index.contains_key(prefix))
             {
@@ -72,18 +78,26 @@ pub fn key(root: &Path, path: &Path) -> Result<String> {
 pub fn scan(repo: &Repository, dir: &Path) -> Result<(Vec<PathBuf>, BTreeSet<String>)> {
     let mut files = Vec::new();
     let mut special = BTreeSet::new();
-    for item in WalkDir::new(dir)
+    let mut walk = WalkDir::new(dir)
         .follow_links(false)
-        .into_iter()
-        .filter_entry(|e| {
-            let name = e.file_name().to_string_lossy();
-            e.depth() == 0
-                || !(name.eq_ignore_ascii_case(".rev") || name.eq_ignore_ascii_case(".git"))
-        })
-    {
+        .follow_root_links(false)
+        .into_iter();
+    while let Some(item) = walk.next() {
         let item = item?;
+        let name = item.file_name().to_string_lossy();
+        if item.depth() > 0
+            && (name.eq_ignore_ascii_case(".rev") || name.eq_ignore_ascii_case(".git"))
+        {
+            if item.file_type().is_dir() {
+                walk.skip_current_dir();
+            }
+            continue;
+        }
         let info = fs::symlink_metadata(item.path())?;
         if !plain(&info) {
+            if item.file_type().is_dir() {
+                walk.skip_current_dir();
+            }
             special.insert(key(repo.root(), item.path())?);
         } else if info.is_file() {
             files.push(item.into_path());
@@ -146,7 +160,7 @@ pub fn add(repo: &Repository, cwd: &Path, arg: &Path) -> Result<()> {
         let (hash, size) = objects::hash_file(Some(repo), p)?;
         Ok((key, Entry { hash, size }))
     };
-    let entries: Vec<_> = if files.len() < 32 {
+    let entries: Vec<_> = if files.len() < 256 {
         files.iter().map(stage).collect::<Result<_>>()?
     } else {
         let threads = std::thread::available_parallelism()
