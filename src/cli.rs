@@ -17,6 +17,13 @@ pub struct Cli {
 enum Command {
     /// Initialize a repository in the current directory.
     Init,
+    /// Compare the last commit, index and working directory.
+    Status,
+    /// Show changed lines. Use --staged to compare the index to HEAD.
+    Diff {
+        #[arg(long)]
+        staged: bool,
+    },
     /// Save the staged snapshot on the current branch.
     Commit {
         #[arg(short = 'm', long)]
@@ -41,6 +48,14 @@ enum Command {
 impl Cli {
     pub fn run(self) -> Result<(), Error> {
         match self.command {
+            Command::Status => {
+                rev::diff::status(&Repository::discover(Path::new("."))?, io::stdout().lock())?
+            }
+            Command::Diff { staged } => rev::diff::show(
+                &Repository::discover(Path::new("."))?,
+                staged,
+                io::stdout().lock(),
+            )?,
             Command::Commit { message } => println!(
                 "{}",
                 rev::commit::create(&Repository::discover(Path::new("."))?, message)?

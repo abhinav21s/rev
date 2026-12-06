@@ -1,4 +1,5 @@
 pub mod commit;
+pub mod diff;
 pub mod error;
 pub mod index;
 pub mod objects;
