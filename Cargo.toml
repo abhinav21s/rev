@@ -18,3 +18,11 @@ walkdir = "2"
 
 [dev-dependencies]
 criterion = "0.8"
+
+[[bench]]
+name = "hashing"
+harness = false
+
+[[bench]]
+name = "storage"
+harness = false
