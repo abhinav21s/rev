@@ -17,6 +17,8 @@ pub struct Cli {
 enum Command {
     /// Initialize a repository in the current directory.
     Init,
+    /// Stage a file, directory, or tracked deletion.
+    Add { path: PathBuf },
     /// Hash a file as a blob. Use -w to store it.
     HashObject {
         #[arg(short = 'w')]
@@ -30,6 +32,10 @@ enum Command {
 impl Cli {
     pub fn run(self) -> Result<(), Error> {
         match self.command {
+            Command::Add { path } => {
+                let cwd = Path::new(".");
+                rev::index::add(&Repository::discover(cwd)?, cwd, &path)?;
+            }
             Command::HashObject { write, file } => {
                 let repo = write
                     .then(|| Repository::discover(Path::new(".")))
