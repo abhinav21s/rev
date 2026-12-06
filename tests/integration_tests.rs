@@ -169,3 +169,52 @@ fn rejects_bad_paths_and_corrupt_checkout_without_writes() {
     assert!(!d.join("z").exists());
     assert!(ok(d, &["status"]).contains("Working tree clean"));
 }
+#[cfg(unix)]
+#[test]
+fn checkout_rejects_symlinked_ancestor() {
+    use std::os::unix::fs::symlink;
+    let t = tempdir().unwrap();
+    let d = t.path();
+    let outside = tempdir().unwrap();
+    ok(d, &["init"]);
+    fs::write(d.join("a"), "seed").unwrap();
+    ok(d, &["add", "."]);
+    ok(d, &["commit", "-m", "seed"]);
+    ok(d, &["branch", "empty"]);
+    fs::create_dir(d.join("sub")).unwrap();
+    fs::write(d.join("sub/b"), "tracked").unwrap();
+    ok(d, &["add", "."]);
+    ok(d, &["commit", "-m", "nested"]);
+    ok(d, &["checkout", "empty"]);
+    fs::remove_dir(d.join("sub")).unwrap();
+    symlink(outside.path(), d.join("sub")).unwrap();
+    assert!(!rev(d, &["checkout", "main"]).status.success());
+    assert!(!outside.path().join("b").exists());
+    assert!(!rev(d, &["add", "sub/b"]).status.success());
+}
+#[test]
+fn hashes_outside_repo_and_stages_duplicate_files_in_parallel() {
+    let t = tempdir().unwrap();
+    let d = t.path();
+    fs::write(d.join("sample"), [0, 1, 255]).unwrap();
+    let id = ok(d, &["hash-object", "sample"]);
+    assert!(!d.join(".rev").exists());
+    ok(d, &["init"]);
+    for i in 0..260 {
+        fs::copy(d.join("sample"), d.join(format!("copy-{i}"))).unwrap();
+    }
+    ok(d, &["add", "."]);
+    let index: serde_json::Value =
+        serde_json::from_slice(&fs::read(d.join(".rev/index")).unwrap()).unwrap();
+    assert_eq!(index.as_object().unwrap().len(), 261);
+    assert!(
+        index
+            .as_object()
+            .unwrap()
+            .values()
+            .all(|e| e["hash"] == id.trim())
+    );
+    let raw = rev(d, &["cat-file", id.trim()]);
+    assert!(raw.status.success());
+    assert_eq!(raw.stdout, [0, 1, 255]);
+}

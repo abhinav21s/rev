@@ -184,3 +184,22 @@ pub fn show(repo: &Repository, staged: bool, mut out: impl Write) -> Result<()> 
     }
     Ok(())
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn bounded_diff_reports_binary_and_dense_inputs() {
+        let mut out = Vec::new();
+        lines(b"\0", b"abc", &mut out).unwrap();
+        assert_eq!(out, b"Binary contents differ\n");
+        out.clear();
+        lines(&b"x\n".repeat(1100), &b"y\n".repeat(1100), &mut out).unwrap();
+        assert_eq!(out, b"Contents differ (line comparison limit)\n");
+    }
+    #[test]
+    fn final_newline_is_part_of_the_line() {
+        let mut out = Vec::new();
+        lines(b"x", b"x\n", &mut out).unwrap();
+        assert_eq!(out, b"- x\n\\ No newline at end of file\n+ x\n");
+    }
+}
