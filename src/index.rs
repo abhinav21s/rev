@@ -94,16 +94,20 @@ pub fn scan(repo: &Repository, dir: &Path) -> Result<(Vec<PathBuf>, BTreeSet<Str
 
 pub fn add(repo: &Repository, cwd: &Path, arg: &Path) -> Result<()> {
     let cwd = cwd.canonicalize()?;
-    let joined = if arg.is_absolute() {
-        arg.to_owned()
+    let (mut path, relative) = if arg.is_absolute() {
+        let prefix = arg
+            .ancestors()
+            .find(|p| p.canonicalize().is_ok_and(|abs| abs == repo.root()))
+            .ok_or_else(|| invalid("path outside repository"))?;
+        (
+            repo.root().to_owned(),
+            arg.strip_prefix(prefix)
+                .map_err(|_| invalid("path outside repository"))?,
+        )
     } else {
-        cwd.join(arg)
+        key(repo.root(), &cwd)?;
+        (cwd, arg)
     };
-    let mut path = repo.root().to_owned();
-    let relative = joined
-        .strip_prefix(repo.root())
-        .or_else(|_| joined.strip_prefix(repo.root().strip_prefix(r"\\?\").unwrap_or(repo.root())))
-        .map_err(|_| invalid("path outside repository"))?;
     for item in relative.components() {
         match item {
             Component::Normal(name) => {

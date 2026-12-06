@@ -17,6 +17,8 @@ pub struct Cli {
 enum Command {
     /// Initialize a repository in the current directory.
     Init,
+    /// Restore a branch after checking for local changes and untracked collisions.
+    Checkout { name: String },
     /// Compare the last commit, index and working directory.
     Status,
     /// Show changed lines. Use --staged to compare the index to HEAD.
@@ -48,6 +50,9 @@ enum Command {
 impl Cli {
     pub fn run(self) -> Result<(), Error> {
         match self.command {
+            Command::Checkout { name } => {
+                rev::refs::checkout(&Repository::discover(Path::new("."))?, &name)?
+            }
             Command::Status => {
                 rev::diff::status(&Repository::discover(Path::new("."))?, io::stdout().lock())?
             }
