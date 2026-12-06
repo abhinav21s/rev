@@ -17,6 +17,15 @@ pub struct Cli {
 enum Command {
     /// Initialize a repository in the current directory.
     Init,
+    /// Save the staged snapshot on the current branch.
+    Commit {
+        #[arg(short = 'm', long)]
+        message: String,
+    },
+    /// Show commits from newest to oldest.
+    Log,
+    /// List branches or create one at the current commit.
+    Branch { name: Option<String> },
     /// Stage a file, directory, or tracked deletion.
     Add { path: PathBuf },
     /// Hash a file as a blob. Use -w to store it.
@@ -32,6 +41,24 @@ enum Command {
 impl Cli {
     pub fn run(self) -> Result<(), Error> {
         match self.command {
+            Command::Commit { message } => println!(
+                "{}",
+                rev::commit::create(&Repository::discover(Path::new("."))?, message)?
+            ),
+            Command::Log => {
+                rev::commit::history(&Repository::discover(Path::new("."))?, io::stdout().lock())?
+            }
+            Command::Branch { name } => {
+                let repo = Repository::discover(Path::new("."))?;
+                if let Some(name) = name {
+                    rev::refs::create(&repo, &name)?;
+                } else {
+                    let current = rev::refs::current(&repo)?;
+                    for name in rev::refs::list(&repo)? {
+                        println!("{} {name}", if name == current { "*" } else { " " });
+                    }
+                }
+            }
             Command::Add { path } => {
                 let cwd = Path::new(".");
                 rev::index::add(&Repository::discover(cwd)?, cwd, &path)?;
