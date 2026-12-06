@@ -3,6 +3,14 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum Error {
+    #[error("{0}")]
+    Invalid(String),
+    #[error(transparent)]
+    Stream(#[from] io::Error),
+    #[error("invalid JSON: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error(transparent)]
+    Walk(#[from] walkdir::Error),
     #[error("repository metadata already exists at {}", .0.display())]
     AlreadyExists(PathBuf),
     #[error("no rev repository found from {}", .0.display())]
